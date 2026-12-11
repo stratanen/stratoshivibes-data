@@ -1,0 +1,28 @@
+name: ETF flows
+
+on:
+  schedule:
+    - cron: '17 7 * * 1-6'   # every day Mon–Sat, 07:17 UTC (after US issuers report)
+  workflow_dispatch: {}       # "Run workflow" button for manual runs
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/etf.mjs
+        env:
+          SOSO_API_KEY: ${{ secrets.SOSO_API_KEY }}
+      - name: Commit etf.json
+        run: |
+          git config user.name "etf-bot"
+          git config user.email "etf-bot@users.noreply.github.com"
+          git add etf.json
+          git diff --cached --quiet || git commit -m "ETF flows $(date -u +%F)"
+          git push

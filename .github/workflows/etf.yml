@@ -1,8 +1,8 @@
-name: ETF flows
+name: Daily data
 
 on:
   schedule:
-    - cron: '17 7 * * 1-6'   # every day Mon–Sat, 07:17 UTC (after US issuers report)
+    - cron: '17 7 * * *'     # every day, 07:17 UTC (09:17 Greece in winter)
   workflow_dispatch: {}       # "Run workflow" button for manual runs
 
 permissions:
@@ -16,13 +16,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/etf.mjs
+      - name: ETF flows
+        run: node scripts/etf.mjs
+        continue-on-error: true
         env:
           SOSO_API_KEY: ${{ secrets.SOSO_API_KEY }}
-      - name: Commit etf.json
+      - name: Signals snapshot
+        run: node scripts/snapshot.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit data
         run: |
-          git config user.name "etf-bot"
-          git config user.email "etf-bot@users.noreply.github.com"
-          git add etf.json
-          git diff --cached --quiet || git commit -m "ETF flows $(date -u +%F)"
+          git config user.name "data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add etf.json signals-history.json signals-latest.json
+          git diff --cached --quiet || git commit -m "Daily data $(date -u +%F)"
           git push

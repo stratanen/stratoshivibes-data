@@ -45,7 +45,7 @@ const COINS = [
   { s: 'ZEC', cg: 'zcash', gh: 'zcash/zcash' },
   { s: 'PENGU', cg: 'pudgy-penguins' },
   { s: 'CRO', cg: 'crypto-com-chain', spot: false },
-  { s: 'SKR', cg: 'seeker', spot: false },
+  { s: 'SKR', cg: 'seeker', spot: false, seeker: true },
   { s: 'SKY', cg: 'maker' },
   { s: 'RPL', cg: 'rocket-pool', ll: 'rocket-pool', gh: 'rocket-pool/smartnode' },
   { s: 'AKT', cg: 'akash-network', gh: 'akash-network/node' },
@@ -135,6 +135,34 @@ await pool(COINS, 4, async c => {
   });
 });
 
+// ---------- Seeker ecosystem (seekertracker.com public API) ----------
+const sk = {};
+sk.use = await safe('seeker activations', async () => {
+  const j = await getJ('https://seekertracker.com/api/activations?view=day');
+  const v = (j.data || []).slice(0, -1).map(x => +x.count || 0); if (v.length < 14) return null;
+  const a = v.slice(-7), b = v.slice(0, -7), f7 = a.reduce((x, y) => x + y, 0) / a.length, f30 = b.reduce((x, y) => x + y, 0) / b.length;
+  return f30 > 0 ? f7 / f30 : null;
+});
+sk.dev = await safe('seeker dappstore', async () => {
+  const j = await getJ('https://seekertracker.com/api/dappstore');
+  const seen = new Map(), cutoff = new Date(TODAY + 'T00:00:00Z').getTime() - 28 * 864e5;
+  const walk = o => { if (!o || typeof o !== 'object') return; if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (o.lastRelease && o.lastRelease.updatedOn) { const k = (o.lastRelease.displayName || '') + '|' + (o.lastRelease.androidDetails && o.lastRelease.androidDetails.versionCode); if (!seen.has(k)) seen.set(k, o); return; }
+    for (const v of Object.values(o)) walk(v); };
+  walk(j);
+  const apps = [...seen.values()].filter(a => !a.status || a.status === 'active');
+  if (!apps.length) return null;
+  const dsa = apps.filter(a => new Date(a.lastRelease.updatedOn).getTime() >= cutoff).length;
+  return { dsa, dn: apps.length };
+});
+
+sk.burn = await safe('seeker burns', async () => {
+  const j = await getJ('https://seekertracker.com/api/skr/burns');
+  const v = (j.daily || []).map(x => ({ day: String(x.day), a: +x.amount || 0 })).sort((x, y) => x.day < y.day ? -1 : 1).map(x => x.a);
+  const a7 = v.slice(-7), b = v.slice(-37, -7), f7 = a7.reduce((x, y) => x + y, 0) / (a7.length || 1), fb = b.length ? b.reduce((x, y) => x + y, 0) / b.length : null;
+  return { b7: f7, br: fb ? f7 / fb : null, bt: +j.totalBurned || null, sup: +j.currentSupply || null };
+});
+
 // ---------- build today's rows ----------
 const lg = r => r > 1 ? Math.min(Math.log2(r), 2) : 0;
 const today = {};
@@ -143,7 +171,13 @@ for (const c of COINS) {
   let vr = r.v ?? null;
   if (vr == null && m.cv) { const s = series(c.s, 'cv', 30); if (s.length >= 10) { const b = median(s); vr = b ? m.cv / b : null; } }
   const oi = h.oi ?? null, oi7prev = past(c.s, 7, 'oi'), oi7 = oi && oi7prev ? (oi / oi7prev - 1) * 100 : null;
-  const fr = h.fr ?? null, dr = r.d ?? null, ur = r.u ?? null;
+  const fr = h.fr ?? null;
+  let dr = r.d ?? null, ur = r.u ?? null, dsa = null, dn = null, bb7 = null, bbr = null, bbt = null, bsup = null;
+  if (c.seeker) {
+    ur = sk.use ?? null;
+    if (sk.burn) { bb7 = sk.burn.b7; bbr = sk.burn.br; bbt = sk.burn.bt; bsup = sk.burn.sup; }
+    if (sk.dev) { dsa = sk.dev.dsa; dn = sk.dev.dn; const prev = series(c.s, 'dsa', 30); if (prev.length >= 10) { const b = median(prev); dr = b ? dsa / b : null; } }
+  }
   let e5 = null, ef = null, es = null;
   const ea = etf[c.s];
   if (Array.isArray(ea) && ea.length) {
@@ -163,6 +197,7 @@ for (const c of COINS) {
   if (fr < -0.0001 && oi7 >= 10) tags.push('sq');
   if (dr >= 1.3 && m.c7 != null && Math.abs(m.c7) < 5) tags.push('quiet');
   if (ur >= 1.25) tags.push('use');
+  if (bbr >= 1.25) tags.push('burn');
   if (vr != null && vr < 0.6 && (dr == null || dr < 0.8)) tags.push('cold');
   const er = e5 != null ? Math.pow(2, e5) : null;
   const sc = lg(vr) + lg(dr) + lg(ur) + lg(er);
@@ -170,7 +205,7 @@ for (const c of COINS) {
   today[c.s] = {
     p: round(m.p, 6), mc: round(m.mc), c7: round(m.c7, 3), cv: round(m.cv),
     vr: round(vr, 3), oi: round(oi), oi7: round(oi7, 3), fr: round(fr, 3), dr: round(dr, 3), ur: round(ur, 3),
-    e5: round(e5, 3), ef: round(ef), es, trh: round(trh, 6), tr30: round(tr30, 3), trn,
+    e5: round(e5, 3), ef: round(ef), es, dsa, dn, bb7: round(bb7), bbr: round(bbr, 3), bbt: round(bbt), bsup: round(bsup, 6), trh: round(trh, 6), tr30: round(tr30, 3), trn,
     sc: round(sc, 3), t: tags,
   };
 }

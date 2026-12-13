@@ -216,14 +216,18 @@ for (const c of COINS) {
 // ---------- save ----------
 const got = Object.values(today).filter(r => r.p != null).length;
 if (got < COINS.length / 2) { console.error('Too little data today (' + got + ' coins with price) — not saving'); process.exit(1); }
+// History is written once a day (first run of the UTC day); hourly runs only refresh signals-latest.json,
+// so the repository doesn't grow by a full history file every hour.
+const hasToday = hist.coins.BTC && hist.coins.BTC[TODAY];
+const writeHist = !hasToday || process.env.FORCE_HISTORY;
 const cutoff = daysAgo(KEEP_DAYS);
-for (const s of Object.keys(today)) {
+if (writeHist) for (const s of Object.keys(today)) {
   hist.coins[s] = hist.coins[s] || {};
   hist.coins[s][TODAY] = Object.fromEntries(Object.entries(today[s]).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length)));
   for (const d of Object.keys(hist.coins[s])) if (d < cutoff) delete hist.coins[s][d];
 }
 hist.updated = new Date().toISOString();
 hist.v = 1;
-await writeFile('signals-history.json', JSON.stringify(hist));
+if (writeHist) await writeFile('signals-history.json', JSON.stringify(hist));
 await writeFile('signals-latest.json', JSON.stringify({ date: TODAY, updated: hist.updated, rows: today }));
-console.log('saved', TODAY, got, 'coins');
+console.log('saved', TODAY, got, 'coins', writeHist ? '(history updated)' : '(latest only)');

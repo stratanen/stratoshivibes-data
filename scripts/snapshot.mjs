@@ -99,7 +99,7 @@ const mk = await safe('coingecko markets', async () => {
 
 const hl = await safe('hyperliquid', async () => {
   const [meta, ctx] = await getJ('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'metaAndAssetCtxs' }) });
-  const o = {}; meta.universe.forEach((u, i) => { const c = ctx[i]; if (c) o[u.name] = { oi: (+c.openInterest) * (+c.markPx), fr: (+c.funding) * 8 }; }); return o;
+  const o = {}; meta.universe.forEach((u, i) => { const c = ctx[i]; if (c) o[u.name] = { oi: (+c.openInterest) * (+c.markPx), fr: (+c.funding) * 8, bs: (+c.oraclePx) ? ((+c.markPx) / (+c.oraclePx) - 1) * 100 : null }; }); return o;
 }) || {};
 
 let etf = {};
@@ -117,8 +117,10 @@ await pool(COINS, 4, async c => {
   const r = per[c.s];
   if (c.spot !== false) r.v = await safe('klines ' + c.s, async () => {
     const k = await getJ('https://data-api.binance.vision/api/v3/klines?symbol=' + c.s + 'USDT&interval=1d&limit=32');
-    const closed = k.slice(0, -1).map(x => +x[7]); if (closed.length < 10) return null;
-    const last = closed[closed.length - 1], base = median(closed.slice(0, -1)); return base ? last / base : null;
+    const kc = k.slice(0, -1), closed = kc.map(x => +x[7]); if (closed.length < 10) return null;
+    const last = closed[closed.length - 1], base = median(closed.slice(0, -1));
+    const lk = kc[kc.length - 1]; r.tb = +lk[7] ? (+lk[10]) / (+lk[7]) : null;
+    return base ? last / base : null;
   });
   if (c.gh) r.d = await safe('github ' + c.s, async () => {
     const h = { accept: 'application/vnd.github+json', ...(GH_TOKEN ? { authorization: 'Bearer ' + GH_TOKEN } : {}) };
@@ -171,7 +173,7 @@ for (const c of COINS) {
   let vr = r.v ?? null;
   if (vr == null && m.cv) { const s = series(c.s, 'cv', 30); if (s.length >= 10) { const b = median(s); vr = b ? m.cv / b : null; } }
   const oi = h.oi ?? null, oi7prev = past(c.s, 7, 'oi'), oi7 = oi && oi7prev ? (oi / oi7prev - 1) * 100 : null;
-  const fr = h.fr ?? null;
+  const fr = h.fr ?? null, bs = h.bs ?? null, tb = r.tb ?? null;
   let dr = r.d ?? null, ur = r.u ?? null, dsa = null, dn = null, bb7 = null, bbr = null, bbt = null, bsup = null;
   if (c.seeker) {
     ur = sk.use ?? null;
@@ -192,8 +194,9 @@ for (const c of COINS) {
   if (e5 != null) { if (e5 >= 0.5 || (es >= 3 && ef > 0)) tags.push('etfIn'); else if (e5 <= -0.5 || (es <= -3 && ef < 0)) tags.push('etfOut'); }
   if (tr30 != null && tr30 >= 1) tags.push('corp');
   if (vr >= 1.5 && oi7 >= 15 && fr > 0.0002) tags.push('lev');
-  else if (vr >= 1.5 && (oi7 == null || oi7 < 10)) tags.push('org');
-  if (fr > 0.0003) tags.push('hot');
+  else if (vr >= 1.5 && (m.c7 < 0 || (tb != null && tb < 0.48))) tags.push('sell');
+  else if (vr >= 1.5 && (oi7 == null || oi7 < 10) && (tb == null || tb >= 0.5)) tags.push('org');
+  if (fr > 0.0003 || bs > 0.15) tags.push('hot');
   if (fr < -0.0001 && oi7 >= 10) tags.push('sq');
   if (dr >= 1.3 && m.c7 != null && Math.abs(m.c7) < 5) tags.push('quiet');
   if (ur >= 1.25) tags.push('use');
@@ -204,7 +207,7 @@ for (const c of COINS) {
 
   today[c.s] = {
     p: round(m.p, 6), mc: round(m.mc), c7: round(m.c7, 3), cv: round(m.cv),
-    vr: round(vr, 3), oi: round(oi), oi7: round(oi7, 3), fr: round(fr, 3), dr: round(dr, 3), ur: round(ur, 3),
+    vr: round(vr, 3), tb: round(tb, 3), bs: round(bs, 3), oi: round(oi), oi7: round(oi7, 3), fr: round(fr, 3), dr: round(dr, 3), ur: round(ur, 3),
     e5: round(e5, 3), ef: round(ef), es, dsa, dn, bb7: round(bb7), bbr: round(bbr, 3), bbt: round(bbt), bsup: round(bsup, 6), trh: round(trh, 6), tr30: round(tr30, 3), trn,
     sc: round(sc, 3), t: tags,
   };

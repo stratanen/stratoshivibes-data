@@ -20,6 +20,7 @@ const NAMES = {
   spot: 'Οδηγεί το spot',
   quiet: 'Ήσυχη ανάπτυξη',
   use: 'Ανεβαίνει η χρήση',
+  rev: 'Ανεβαίνουν τα έσοδα',
   burn: 'Αυξάνονται τα burns',
   etfIn: 'Αγοράζουν θεσμικοί (ETF)',
   etfOut: 'Πουλάνε θεσμικοί (ETF)',
@@ -39,6 +40,7 @@ function detail(tag, r) {
       return `όγκος ${x(r.vr)} κανονικού · τιμή 7η ${pc(r.c7)}${r.tb != null ? ' · επιθετικές αγορές ' + Math.round(r.tb * 100) + '%' : ''}`;
     case 'quiet': return `developers ${x(r.dr)} κανονικού · τιμή 7η ${pc(r.c7)}`;
     case 'use': return `χρήση ${x(r.ur)} κανονικού`;
+    case 'rev': return `έσοδα πρωτοκόλλου ${x(r.rr)} κανονικού`;
     case 'burn': return `burn ${num(r.bb7)}/ημέρα (${x(r.bbr)} κανονικού)`;
     case 'etfIn': case 'etfOut': return `ροές ETF 5 ημερών ${pc(r.e5, 2)} των κεφαλαίων`;
     case 'corp': return `εταιρείες: κατοχή ${pc(r.tr30, 2)} σε 30 ημέρες`;
@@ -80,7 +82,7 @@ if (first) {
   for (const f of fresh) state.sent[f.sym + ':' + f.t] = now;
 } else if (fresh.length) {
   // Warnings first, then the rest; group by coin
-  const order = ['lev', 'hot', 'sell', 'sq', 'etfOut', 'spot', 'org', 'etfIn', 'corp', 'use', 'burn', 'quiet'];
+  const order = ['lev', 'hot', 'sell', 'sq', 'etfOut', 'spot', 'org', 'etfIn', 'corp', 'rev', 'use', 'burn', 'quiet'];
   fresh.sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t));
   const when = new Date().toLocaleString('el-GR', { timeZone: 'Europe/Athens', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   const head = `📡 <b>Νέα σήματα</b> · ${esc(when)}\n`;

@@ -135,6 +135,11 @@ await pool(COINS, 4, async c => {
     const v = (j.totalDataChart || []).map(x => +x[1]); if (v.length < 40) return null;
     const f7 = v.slice(-7).reduce((a, b) => a + b, 0) / 7, f30 = v.slice(-37, -7).reduce((a, b) => a + b, 0) / 30; return f30 > 0 ? f7 / f30 : null;
   });
+  if (c.ll) r.rv = await safe('llama revenue ' + c.s, async () => {
+    const j = await getJ('https://api.llama.fi/summary/fees/' + c.ll + '?dataType=dailyRevenue&excludeTotalDataChartBreakdown=true');
+    const v = (j.totalDataChart || []).map(x => +x[1]); if (v.length < 40) return null;
+    const f7 = v.slice(-7).reduce((a, b) => a + b, 0) / 7, f30 = v.slice(-37, -7).reduce((a, b) => a + b, 0) / 30; return f30 > 0 ? f7 / f30 : null;
+  });
 });
 
 // ---------- Seeker ecosystem (seekertracker.com public API) ----------
@@ -174,7 +179,7 @@ for (const c of COINS) {
   if (vr == null && m.cv) { const s = series(c.s, 'cv', 30); if (s.length >= 10) { const b = median(s); vr = b ? m.cv / b : null; } }
   const oi = h.oi ?? null, oi7prev = past(c.s, 7, 'oi'), oi7 = oi && oi7prev ? (oi / oi7prev - 1) * 100 : null;
   const fr = h.fr ?? null, bs = h.bs ?? null, tb = r.tb ?? null;
-  let dr = r.d ?? null, ur = r.u ?? null, dsa = null, dn = null, bb7 = null, bbr = null, bbt = null, bsup = null;
+  let dr = r.d ?? null, ur = r.u ?? null, rr = r.rv ?? null, dsa = null, dn = null, bb7 = null, bbr = null, bbt = null, bsup = null;
   if (c.seeker) {
     ur = sk.use ?? null;
     if (sk.burn) { bb7 = sk.burn.b7; bbr = sk.burn.br; bbt = sk.burn.bt; bsup = sk.burn.sup; }
@@ -200,6 +205,7 @@ for (const c of COINS) {
   if (fr < -0.0001 && oi7 >= 10) tags.push('sq');
   if (dr >= 1.3 && m.c7 != null && Math.abs(m.c7) < 5) tags.push('quiet');
   if (ur >= 1.25) tags.push('use');
+  if (rr >= 1.25) tags.push('rev');
   if (bbr >= 1.25) tags.push('burn');
   if (vr != null && vr < 0.6 && (dr == null || dr < 0.8)) tags.push('cold');
   const er = e5 != null ? Math.pow(2, e5) : null;
@@ -207,7 +213,7 @@ for (const c of COINS) {
 
   today[c.s] = {
     p: round(m.p, 6), mc: round(m.mc), c7: round(m.c7, 3), cv: round(m.cv),
-    vr: round(vr, 3), tb: round(tb, 3), bs: round(bs, 3), oi: round(oi), oi7: round(oi7, 3), fr: round(fr, 3), dr: round(dr, 3), ur: round(ur, 3),
+    vr: round(vr, 3), tb: round(tb, 3), bs: round(bs, 3), oi: round(oi), oi7: round(oi7, 3), fr: round(fr, 3), dr: round(dr, 3), ur: round(ur, 3), rr: round(rr, 3),
     e5: round(e5, 3), ef: round(ef), es, dsa, dn, bb7: round(bb7), bbr: round(bbr, 3), bbt: round(bbt), bsup: round(bsup, 6), trh: round(trh, 6), tr30: round(tr30, 3), trn,
     sc: round(sc, 3), t: tags,
   };
